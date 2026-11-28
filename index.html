@@ -1,191 +1,250 @@
 <!DOCTYPE html>
 <html lang="zh-TW">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>ESP32 專屬課表管理</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 雲端課表管理系統</title>
+  <script src="https://jsdelivr.net"></script>
   <style>
-    body { font-family: sans-serif; max-width: 480px; margin: 20px auto; padding: 0 15px; background: #f5f7fa; color: #333; }
-    .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.08); margin-bottom: 20px; }
-    h2 { margin-top: 0; font-size: 1.25rem; color: #10b981; }
-    label { display: block; margin-top: 12px; font-weight: bold; font-size: 0.9rem; }
-    .time-row { display: flex; gap: 10px; align-items: center; }
-    .time-row input { flex: 1; }
-    select, input, button { width: 100%; padding: 10px; margin-top: 6px; border-radius: 8px; border: 1px solid #ccc; box-sizing: border-box; font-size: 1rem; }
-    button { background: #10b981; color: white; border: none; font-weight: bold; margin-top: 14px; cursor: pointer; }
-    button:disabled { background: #9ca3af; }
-    .btn-blue { background: #3b82f6; }
-    .btn-outline { background: transparent; color: #555; border: 1px solid #ccc; margin-top: 8px; }
-    .item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #eee; }
-    .del-btn { width: auto; background: #ef4444; padding: 5px 10px; margin: 0; font-size: 0.85rem; }
-    .badge { background: #d1fae5; color: #065f46; padding: 2px 6px; border-radius: 4px; font-size: 0.8rem; margin-right: 4px; }
-    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-size: 0.85rem; color: #666; }
-    .key-box { background: #fef3c7; border: 1px solid #f59e0b; padding: 12px; border-radius: 8px; margin-bottom: 15px; font-size: 0.85rem; }
-    .key-saved { background: #ecfdf5; border: 1px solid #10b981; padding: 8px 12px; border-radius: 8px; margin-bottom: 15px; font-size: 0.85rem; display: flex; justify-content: space-between; color: #065f46; }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: #f4f6f8; margin: 0; padding: 16px; color: #2d3748; }
+    .container { max-width: 480px; margin: 0 auto; }
+    .topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; font-size: 14px; }
+    .topbar-links a { color: #3182ce; text-decoration: none; margin-left: 12px; cursor: pointer; }
+    .topbar-links a.logout { color: #e53e3e; }
+    .card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
+    h2 { margin: 0 0 16px 0; font-size: 18px; color: #1a202c; }
+    select, input { width: 100%; padding: 12px; margin-bottom: 12px; border: 1px solid #cbd5e0; border-radius: 8px; font-size: 15px; background: #fff; }
+    .time-row { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .time-row input { margin-bottom: 0; }
+    button { width: 100%; padding: 12px; border: none; border-radius: 8px; font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+    button:hover { opacity: 0.9; }
+    .btn-green { background-color: #2f855a; color: #fff; }
+    .btn-blue { background-color: #3182ce; color: #fff; }
+    .btn-red { background-color: #e53e3e; color: #fff; width: auto; padding: 6px 14px; font-size: 14px; }
+    .list-item { display: flex; justify-content: space-between; align-items: center; padding: 12px; border: 1px solid #edf2f7; border-radius: 8px; margin-bottom: 8px; background: #fafafa; }
+    .badge { background: #e6fffa; color: #2c7a7b; padding: 3px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; margin-right: 8px; }
+    .hidden { display: none; }
+    .user-email { font-size: 14px; word-break: break-all; padding-right: 8px; }
   </style>
 </head>
 <body>
-  <div id="key-setup" class="key-box">
-    <strong>首次使用請貼上 Supabase anon public 金鑰：</strong>
-    <input type="text" id="api-key-input" placeholder="貼上金鑰">
-    <button type="button" onclick="saveKey()">儲存並記住金鑰</button>
-  </div>
-  <div id="key-saved-bar" class="key-saved" style="display:none;">
-    <span>已自動載入 API 金鑰</span>
-    <a href="#" onclick="resetKey()">更換金鑰</a>
-  </div>
-  <div id="auth-section" class="card">
-    <h2>課表管理系統登入</h2>
-    <form onsubmit="event.preventDefault(); loginWithPassword();">
-      <label>電子信箱 (Email)</label>
-      <input type="email" id="email" autocomplete="username" required>
-      <label>密碼</label>
-      <input type="password" id="password" autocomplete="current-password" required>
-      <button type="submit" id="btn-login">密碼登入</button>
-    </form>
-    <button type="button" id="btn-magic" class="btn-blue" onclick="sendMagicLink()">寄送免密碼登入連結</button>
-    <button type="button" id="btn-forgot" class="btn-outline" onclick="forgotPassword()">忘記密碼？寄送重設連結</button>
-  </div>
-  <div id="password-section" class="card" style="display:none;">
-    <h2>設定新密碼</h2>
-    <input type="password" id="new-password" placeholder="輸入新密碼 (至少6碼)">
-    <button type="button" id="btn-update-pw" onclick="updatePassword()">確認更新密碼</button>
-    <button type="button" class="btn-outline" onclick="showView('app')">取消返回</button>
-  </div>
-  <div id="app-section" style="display:none;">
-    <div class="top-bar">
-      <span id="user-email">已登入</span>
-      <div>
-        <a href="#" onclick="showView('password')" style="color:#3b82f6; margin-right:12px;">修改密碼</a>
-        <a href="#" onclick="logout()" style="color:#ef4444;">登出</a>
-      </div>
+  <div class="container">
+    <!-- 登入區塊 -->
+    <div id="authSection" class="card">
+      <h2>ESP32 課表系統登入</h2>
+      <input type="email" id="loginEmail" placeholder="電子郵件 Email" />
+      <input type="password" id="loginPassword" placeholder="密碼" />
+      <button class="btn-green" onclick="handleLogin()">登入系統</button>
     </div>
-    <div class="card">
-      <h2>新增 ESP32 課表</h2>
-      <select id="day">
-        <option value="7">每天重複</option>
-        <option value="8">週一至週五</option>
-        <option value="9">只有週末</option>
-        <option value="1">星期一</option>
-        <option value="2">星期二</option>
-        <option value="3">星期三</option>
-        <option value="4">星期四</option>
-        <option value="5">星期五</option>
-        <option value="6">星期六</option>
-        <option value="0">星期日</option>
-      </select>
-      <div class="time-row">
-        <input type="time" id="start_time" value="08:10">
-        <span>～</span>
-        <input type="time" id="end_time" value="09:00">
-      </div>
-      <input type="text" id="subject" placeholder="英文科目 (如 Math, English)">
-      <button type="button" id="btn-add" onclick="addClass()">＋ 新增到課表</button>
-    </div>
-    <div class="card">
-      <h2>目前雲端課表清單</h2>
-      <div id="list">載入中...</div>
-    </div>
-    <div class="card">
-      <h2>新增使用者帳號</h2>
-      <input type="email" id="new-user-email" placeholder="新使用者 Email">
-      <input type="password" id="new-user-password" placeholder="設定密碼 (至少6碼)">
-      <button type="button" id="btn-create-user" class="btn-blue" onclick="createNewUser()">＋ 建立新使用者帳號</button>
-    </div>
-  </div>
-  <script>
-    var SUPABASE_URL = 'https://iawhewgtugllvxrhocau.supabase.co';
-    var DEFAULT_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlhd2hld2d0dWdsbHZ4cmhvY2F1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ3MzExNjgsImV4cCI6MjExMDMwNzE2OH0.ruNlWvU0EyXG5zc8XaR1c87d0QjmiTeNwpFUdUspbxo';
-    var SUPABASE_KEY = DEFAULT_ANON_KEY || localStorage.getItem('sb_anon_key') || '';
-    var accessToken = localStorage.getItem('sb_access_token') || '';
-    var userEmail = localStorage.getItem('sb_user_email') || '';
-    var dayNames = { 0: '週日', 1: '週一', 2: '週二', 3: '週三', 4: '週四', 5: '週五', 6: '週六', 7: '每天', 8: '週一至五', 9: '只有週末' };
 
-    function updateKeyUI() {
-      document.getElementById('key-setup').style.display = SUPABASE_KEY ? 'none' : 'block';
-      document.getElementById('key-saved-bar').style.display = (!DEFAULT_ANON_KEY && SUPABASE_KEY) ? 'flex' : 'none';
+    <!-- 主管理介面 -->
+    <div id="mainSection" class="hidden">
+      <div class="topbar">
+        <span id="currentUserEmail"></span>
+        <div class="topbar-links">
+          <a onclick="changePassword()">修改密碼</a>
+          <a class="logout" onclick="handleLogout()">登出</a>
+        </div>
+      </div>
+
+      <!-- 1. 新增 ESP32 課表 -->
+      <div class="card">
+        <h2>新增 ESP32 課表</h2>
+        <select id="dayOfWeek">
+          <option value="7">每天重複</option>
+          <option value="1">每週一</option>
+          <option value="2">每週二</option>
+          <option value="3">每週三</option>
+          <option value="4">每週四</option>
+          <option value="5">每週五</option>
+          <option value="6">每週六</option>
+          <option value="0">每週日</option>
+          <option value="8">週一至週五 (平日)</option>
+          <option value="9">只有週末 (六、日)</option>
+        </select>
+
+        <div class="time-row">
+          <input type="time" id="startTime" value="09:10" />
+          <span>~</span>
+          <input type="time" id="endTime" value="09:45" />
+        </div>
+
+        <input type="text" id="subjectInput" placeholder="英文科目 (如 Math, English)" />
+        <button class="btn-green" onclick="addSchedule()">+ 新增到課表</button>
+      </div>
+
+      <!-- 2. 目前雲端課表清單 -->
+      <div class="card">
+        <h2>目前雲端課表清單</h2>
+        <div id="scheduleList">載入中...</div>
+      </div>
+
+      <!-- 3. 新增與刪除使用者帳號 -->
+      <div class="card">
+        <h2>管理使用者帳號</h2>
+        <input type="email" id="newUserEmail" placeholder="新使用者 Email" />
+        <input type="password" id="newUserPassword" placeholder="設定密碼 (至少6碼)" />
+        <button class="btn-blue" onclick="createNewUser()">+ 建立新使用者帳號</button>
+
+        <hr style="border: 0; border-top: 1px solid #edf2f7; margin: 20px 0;" />
+        <h3 style="font-size: 15px; margin: 0 0 12px 0; color: #4a5568;">現有使用者清單</h3>
+        <div id="userList">載入中...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ================= 請填入你的 Supabase API 設定 =================
+    const SUPABASE_URL = "https://iawhewgtugllvxrhocau.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imlhd2hld2d0dWdsbHZ4cmhvY2F1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ3MzExNjgsImV4cCI6MjExMDMwNzE2OH0.ruNlWvU0EyXG5zc8XaR1c87d0QjmiTeNwpFUdUspbxo";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const dayLabels = {
+      7: "每天", 1: "週一", 2: "週二", 3: "週三",
+      4: "週四", 5: "週五", 6: "週六", 0: "週日",
+      8: "平日", 9: "週末"
+    };
+
+    // 初始化檢查登入狀態
+    async function init() {
+      const { data: { session } } = await sb.auth.getSession();
+      if (session) {
+        showMain(session.user);
+      } else {
+        document.getElementById("authSection").classList.remove("hidden");
+        document.getElementById("mainSection").classList.add("hidden");
+      }
     }
-    function saveKey() {
-      var k = document.getElementById('api-key-input').value.trim();
-      if (!k) return alert('請貼上金鑰');
-      SUPABASE_KEY = k; localStorage.setItem('sb_anon_key', k); updateKeyUI();
+
+    function showMain(user) {
+      document.getElementById("authSection").classList.add("hidden");
+      document.getElementById("mainSection").classList.remove("hidden");
+      document.getElementById("currentUserEmail").textContent = user.email;
+      loadSchedules();
+      loadUsers();
     }
-    function resetKey() { SUPABASE_KEY = ''; localStorage.removeItem('sb_anon_key'); updateKeyUI(); }
-    function showView(v) {
-      document.getElementById('auth-section').style.display = (v === 'auth') ? 'block' : 'none';
-      document.getElementById('password-section').style.display = (v === 'password') ? 'block' : 'none';
-      document.getElementById('app-section').style.display = (v === 'app') ? 'block' : 'none';
-      if (v === 'app') { document.getElementById('user-email').innerText = userEmail; loadClasses(); }
+
+    async function handleLogin() {
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPassword").value;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return alert("登入失敗：" + error.message);
+      showMain(data.user);
     }
-    async function authReq(path, body, token) {
-      var h = { 'apikey': SUPABASE_KEY, 'Content-Type': 'application/json' };
-      if (token) h['Authorization'] = 'Bearer ' + token;
-      var res = await fetch(SUPABASE_URL + path, { method: token && path.indexOf('user') !== -1 ? 'PUT' : 'POST', headers: h, body: JSON.stringify(body) });
-      var data = await res.json().catch(function(){ return {}; });
-      if (!res.ok) throw new Error(data.error_description || data.msg || '操作失敗');
-      return data;
+
+    async function handleLogout() {
+      await sb.auth.signOut();
+      location.reload();
     }
-    async function loginWithPassword() {
-      try {
-        var d = await authReq('/auth/v1/token?grant_type=password', { email: document.getElementById('email').value.trim(), password: document.getElementById('password').value });
-        accessToken = d.access_token; userEmail = d.user.email;
-        localStorage.setItem('sb_access_token', accessToken); localStorage.setItem('sb_user_email', userEmail);
-        showView('app');
-      } catch (e) { alert(e.message); }
+
+    async function changePassword() {
+      const newPassword = prompt("請輸入新密碼（至少6碼）：");
+      if (!newPassword || newPassword.length < 6) return alert("密碼長度需至少 6 碼");
+      const { error } = await sb.auth.updateUser({ password: newPassword });
+      if (error) alert("修改失敗：" + error.message);
+      else alert("密碼已更新！");
     }
-    async function sendMagicLink() {
-      try {
-        await authReq('/auth/v1/magiclink', { email: document.getElementById('email').value.trim(), redirect_to: window.location.origin });
-        alert('免密碼連結已寄出，請查看信箱！');
-      } catch (e) { alert(e.message); }
+
+    // ================= 課表 CRUD =================
+    async function loadSchedules() {
+      const { data, error } = await sb
+        .from("timetable")
+        .select("*")
+        .order("start_time", { ascending: true });
+
+      const listEl = document.getElementById("scheduleList");
+      if (error) return (listEl.textContent = "讀取失敗：" + error.message);
+      if (!data.length) return (listEl.textContent = "目前尚無課表資料");
+
+      listEl.innerHTML = data.map(row => `
+        <div class="list-item">
+          <div>
+            <span class="badge">${dayLabels[row.day_of_week] ?? "自訂"}</span>
+            <strong>${row.start_time}~${row.end_time}</strong> ${row.subject}
+          </div>
+          <button class="btn-red" onclick="deleteSchedule(${row.id})">刪除</button>
+        </div>
+      `).join("");
     }
-    async function forgotPassword() {
-      try {
-        await authReq('/auth/v1/recover', { email: document.getElementById('email').value.trim(), redirect_to: window.location.origin });
-        alert('重設密碼信已寄出，請查看信箱！');
-      } catch (e) { alert(e.message); }
+
+    async function addSchedule() {
+      const day_of_week = parseInt(document.getElementById("dayOfWeek").value, 10);
+      const start_time = document.getElementById("startTime").value;
+      const end_time = document.getElementById("endTime").value;
+      const subject = document.getElementById("subjectInput").value.trim();
+
+      if (!start_time || !end_time || !subject) {
+        return alert("請完整填寫時間與英文科目名稱！");
+      }
+
+      const { error } = await sb.from("timetable").insert([{
+        day_of_week, start_time, end_time, subject
+      }]);
+
+      if (error) return alert("新增失敗：" + error.message);
+      document.getElementById("subjectInput").value = "";
+      loadSchedules();
     }
-    async function updatePassword() {
-      try {
-        await authReq('/auth/v1/user', { password: document.getElementById('new-password').value }, accessToken);
-        alert('密碼已更新！'); showView('app');
-      } catch (e) { alert(e.message); }
+
+    async function deleteSchedule(id) {
+      if (!confirm("確定要刪除此筆課表嗎？")) return;
+      const { error } = await sb.from("timetable").delete().eq("id", id);
+      if (error) return alert("刪除失敗：" + error.message);
+      loadSchedules();
     }
+
+    // ================= 使用者帳號新增與刪除 =================
     async function createNewUser() {
-      try {
-        var em = document.getElementById('new-user-email').value.trim();
-        await authReq('/auth/v1/signup', { email: em, password: document.getElementById('new-user-password').value });
-        alert('新使用者 ' + em + ' 建立成功！');
-        document.getElementById('new-user-email').value = ''; document.getElementById('new-user-password').value = '';
-      } catch (e) { alert('建立失敗：' + e.message); }
+      const email = document.getElementById("newUserEmail").value.trim();
+      const password = document.getElementById("newUserPassword").value;
+      if (!email || password.length < 6) {
+        return alert("請輸入有效的 Email 與至少 6 碼密碼！");
+      }
+
+      // 儲存目前管理員 session，避免 signUp 自動切換成新帳號
+      const { data: currentSession } = await sb.auth.getSession();
+      const { error } = await sb.auth.signUp({ email, password });
+      if (error) return alert("建立失敗：" + error.message);
+
+      if (currentSession?.session) {
+        await sb.auth.setSession(currentSession.session);
+      }
+
+      alert("新使用者建立成功！");
+      document.getElementById("newUserEmail").value = "";
+      document.getElementById("newUserPassword").value = "";
+      loadUsers();
     }
-    function logout() { accessToken = ''; userEmail = ''; localStorage.removeItem('sb_access_token'); showView('auth'); }
-    async function loadClasses() {
-      var listDiv = document.getElementById('list');
-      var res = await fetch(SUPABASE_URL + '/rest/v1/timetable?select=*&order=day_of_week.desc,start_time.asc', { headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + accessToken } });
-      if (res.status === 401) return logout();
-      var data = await res.json();
-      listDiv.innerHTML = data.length ? data.map(function(r) {
-        return '<div class="item"><span><span class="badge">' + (dayNames[r.day_of_week] || '') + '</span><strong>' + r.start_time + '~' + (r.end_time || '') + '</strong> ' + r.subject + '</span><button type="button" class="del-btn" onclick="deleteClass(' + r.id + ')">刪除</button></div>';
-      }).join('') : '目前沒有課程';
+
+    async function loadUsers() {
+      const userListEl = document.getElementById("userList");
+      const { data, error } = await sb.rpc("get_all_users");
+      if (error) {
+        userListEl.innerHTML = `<span style="color:#718096;font-size:13px;">無法讀取使用者清單（請確認已在 Supabase 建立 get_all_users 函式）</span>`;
+        return;
+      }
+
+      const currentEmail = document.getElementById("currentUserEmail").textContent;
+      userListEl.innerHTML = data.map(u => `
+        <div class="list-item">
+          <span class="user-email">${u.email}</span>
+          ${u.email === currentEmail
+            ? '<span style="font-size:12px;color:#718096;">目前登入</span>'
+            : `<button class="btn-red" onclick="deleteUser('${u.id}', '${u.email}')">刪除</button>`}
+        </div>
+      `).join("");
     }
-    async function addClass() {
-      var res = await fetch(SUPABASE_URL + '/rest/v1/timetable', {
-        method: 'POST', headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ day_of_week: parseInt(document.getElementById('day').value), start_time: document.getElementById('start_time').value, end_time: document.getElementById('end_time').value, subject: document.getElementById('subject').value.trim() })
-      });
-      if (res.ok) { document.getElementById('subject').value = ''; loadClasses(); } else alert('新增失敗');
+
+    async function deleteUser(userId, email) {
+      if (!confirm(`確定要永久刪除帳號「${email}」嗎？`)) return;
+      const { error } = await sb.rpc("delete_user_by_id", { target_user_id: userId });
+      if (error) return alert("刪除失敗：" + error.message);
+      alert("已成功刪除使用者！");
+      loadUsers();
     }
-    async function deleteClass(id) {
-      await fetch(SUPABASE_URL + '/rest/v1/timetable?id=eq.' + id, { method: 'DELETE', headers: { 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + accessToken } });
-      loadClasses();
-    }
-    updateKeyUI();
-    var h = window.location.hash;
-    if (h && (h.indexOf('type=recovery') !== -1 || h.indexOf('type=magiclink') !== -1)) {
-      var t = new URLSearchParams(h.substring(1)).get('access_token');
-      if (t) { accessToken = t; localStorage.setItem('sb_access_token', t); window.history.replaceState(null, null, window.location.pathname); showView(h.indexOf('type=recovery') !== -1 ? 'password' : 'app'); }
-    } else { showView(accessToken ? 'app' : 'auth'); }
+
+    init();
   </script>
 </body>
 </html>
